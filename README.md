@@ -64,7 +64,7 @@ supabase secrets set --project-ref woodsdwveicynllmxbnn \
   WHATSAPP_DEFAULT_STATE=Edo
 ```
 
-Generate the secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Optional secrets: `WHATSAPP_MIN_RENT` (default 5000), `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_ALLOWED_CLOUD_NAMES` (only if the bot uploads to Cloudinary). `WHATSAPP_DEFAULT_STATE` is the state used when neither the post nor the group says where the property is.
+Generate the secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Also set `CLOUDINARY_CLOUD_NAME` to the bot's Cloudinary cloud name: DOMA only accepts video links from that account, and drops the others. Optional: `WHATSAPP_MIN_RENT` (default 5000) and `CLOUDINARY_ALLOWED_CLOUD_NAMES` (extra Cloudinary accounts, comma-separated). `WHATSAPP_DEFAULT_STATE` is the state used when neither the post nor the group says where the property is.
 
 `--no-verify-jwt` is needed because the bot and agents authenticate with their own credentials (the ingest secret, private link tokens); admin actions check the signed-in user's role themselves.
 
@@ -78,6 +78,7 @@ Create a **Web Service** from this repository using `render.yaml` (Blueprint), o
 | `WHATSAPP_INGEST_SECRET` | The same secret as the Edge Function |
 | `GROQ_API_KEY` | From [console.groq.com/keys](https://console.groq.com/keys) |
 | `PUBLIC_SITE_URL` | The public DOMA site address |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | From Cloudinary → Settings → API Keys. Videos go there |
 | `PAIR_PAGE_PASSWORD` | A password for the `/pair` page |
 | `WHATSAPP_AUTH_ENCRYPTION_KEY` | 32 random bytes as hex (same command as above). Keep it: changing it unlinks the bot |
 
@@ -108,7 +109,11 @@ Add 0810 957 0694 to your property groups. Within a minute they appear in **admi
 
 ## Photos and videos
 
-Without Cloudinary settings the bot stores media in the public Supabase Storage bucket `whatsapp-media` (created by the SQL file) through the Edge Function. Photos are resized to 1280px JPEG first. Files over `MAX_MEDIA_BYTES` (2MB by default) are skipped to keep Render's bandwidth low. To use Cloudinary instead, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the bot and `CLOUDINARY_CLOUD_NAME` on the Edge Function.
+**Videos go to Cloudinary.** Cloudinary streams them on DOMA, and Vision reads frames from the start, middle and end of each video, so a captionless video tour can still become a listing. A property posted with only videos gets the video's opening frame as its listing photo. Videos up to `MAX_VIDEO_BYTES` (16MB) are taken; bigger ones are skipped.
+
+**Photos go to DOMA's Supabase Storage** bucket `whatsapp-media` (created by the SQL file) through the Edge Function, resized to 1280px JPEG first. Photos over `MAX_MEDIA_BYTES` (2MB) are skipped. Set `CLOUDINARY_IMAGES=true` to send photos to Cloudinary too.
+
+For videos to reach Cloudinary, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the bot, **and** `CLOUDINARY_CLOUD_NAME` as a Supabase Edge Function secret. If the bot logs `DOMA refused … photo/video link(s)`, that secret is missing or different. Without Cloudinary settings, videos go to Supabase too, limited to 2MB, with only WhatsApp's small preview image for Vision.
 
 ## Health check
 

@@ -21,6 +21,7 @@ services:
         value: qwen/qwen3.8-27b
       - key: PUBLIC_SITE_URL
         sync: false
+      # Videos go to Cloudinary; also set CLOUDINARY_CLOUD_NAME as a Supabase Edge Function secret.
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
@@ -47,6 +48,9 @@ services:
         value: "true"
       - key: MAX_MEDIA_BYTES
         value: "2097152"
+      # Videos up to 16MB go to Cloudinary.
+      - key: MAX_VIDEO_BYTES
+        value: "16777216"
       - key: MAX_AUDIO_TRANSCRIBE_BYTES
         value: "2097152"
       - key: WHATSAPP_TRANSCRIBE_VIDEO_AUDIO

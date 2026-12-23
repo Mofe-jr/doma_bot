@@ -30,7 +30,7 @@ import {
   stripPriceFromText,
   transcribeVideoAudio,
 } from './parser.js';
-import { compressImageBuffer, maxMediaBytes, mediaBackend, uploadWhatsAppMedia } from './media.js';
+import { compressImageBuffer, maxMediaBytes, mediaBackends, uploadWhatsAppMedia, withPosterFrame } from './media.js';
 import { DomaListingsApi } from './doma-api.js';
 import { commandFromText, sendAgentConfirmation, sendCatalogLink, sendCommandResult, sendHelp } from './notifier.js';
 import { KeyedTaskQueue } from './queue.js';
@@ -48,7 +48,6 @@ const groupRefreshMs = Math.max(60_000, Number(process.env.WHATSAPP_GROUP_REFRES
 let lastGroupRefreshAt = 0;
 let groupRefreshPromise = null;
 
-const MAX_MEDIA_BYTES = maxMediaBytes();
 const notifyAgents = String(process.env.WHATSAPP_NOTIFY_AGENTS || 'true').toLowerCase() !== 'false';
 const mediaIntakeConcurrency = Math.max(1, Math.min(Number(process.env.WHATSAPP_MEDIA_INTAKE_CONCURRENCY || 2), 4));
 const stagingConcurrency = Math.max(1, Math.min(Number(process.env.WHATSAPP_STAGING_CONCURRENCY || 2), 4));
@@ -468,6 +467,17 @@ function bundleSourceKey(bundle) {
   return bundle.sourceKey || sourceId(bundle.groupJid, bundle.senderJid, bundle.messageIds, 0);
 }
 
+// DOMA only keeps media from its own storage or its own Cloudinary account. A
+// video uploaded to a Cloudinary account the Edge Function does not know would
+// vanish from the listing, so say so loudly.
+let warnedAboutDroppedMedia = false;
+function warnAboutDroppedMedia(response, what) {
+  const dropped = Number(response?.media_dropped || 0);
+  if (!dropped) return;
+  console.warn(`[Media] DOMA refused ${dropped} photo/video link(s) on a ${what}.${warnedAboutDroppedMedia ? '' : ' Set the Supabase Edge Function secret CLOUDINARY_CLOUD_NAME to the same cloud name as this bot\'s CLOUDINARY_CLOUD_NAME.'}`);
+  warnedAboutDroppedMedia = true;
+}
+
 function cleanSenderName(name) {
   return String(name || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
@@ -535,8 +545,9 @@ async function processListing(bundle, sock) {
         address: item.address,
         campus: item.campus,
         campus_distance: item.campus_distance,
-        media: itemMedia.map(entry => ({ url: entry.url, type: entry.type })),
+        media: withPosterFrame(itemMedia),
       });
+      warnAboutDroppedMedia(listing, 'listing');
       if (!listing?.created) {
         console.info(`[Not created] ${itemSourceId}${listing?.skipped ? ` (${listing.skipped})` : ' (already imported)'}`);
         continue;
@@ -633,6 +644,7 @@ function queueBundleForStaging(bundle) {
         media: uploadedMedia,
       },
     });
+    warnAboutDroppedMedia(queued, 'queued post');
     console.info(`[Queue] ${queued?.duplicate ? 'Already done:' : queued?.updated ? 'Updated' : 'Queued'} ${sourceKey} (${uploadedMedia.length} media file${uploadedMedia.length === 1 ? '' : 's'}).`);
     wakeQueuePump();
   }).catch(error => {
@@ -946,13 +958,15 @@ async function processQueuedIncomingMessage({ sock, message, remoteJid, senderJi
 
   let mediaBuffer = null;
   if (details) {
-    if (details.fileLength && details.fileLength > MAX_MEDIA_BYTES) {
-      console.warn(`[Media skip] ${senderJid} sent a ${details.kind} of ${(details.fileLength / 1024 / 1024).toFixed(2)}MB (over MAX_MEDIA_BYTES).`);
+    const limit = maxMediaBytes(details.kind);
+    const limitName = details.kind === 'video' && limit > maxMediaBytes('image') ? 'MAX_VIDEO_BYTES' : 'MAX_MEDIA_BYTES';
+    if (details.fileLength && details.fileLength > limit) {
+      console.warn(`[Media skip] ${senderJid} sent a ${details.kind} of ${(details.fileLength / 1024 / 1024).toFixed(2)}MB (over ${limitName}).`);
     } else {
       try {
         mediaBuffer = await downloadIncomingMedia(message);
-        if (mediaBuffer && mediaBuffer.length > MAX_MEDIA_BYTES) {
-          console.warn(`[Media skip] ${details.kind} from ${senderJid} is ${(mediaBuffer.length / 1024 / 1024).toFixed(2)}MB (over MAX_MEDIA_BYTES).`);
+        if (mediaBuffer && mediaBuffer.length > limit) {
+          console.warn(`[Media skip] ${details.kind} from ${senderJid} is ${(mediaBuffer.length / 1024 / 1024).toFixed(2)}MB (over ${limitName}).`);
           mediaBuffer = null;
         } else if (mediaBuffer && details.kind === 'image') {
           mediaBuffer = await compressImageBuffer(mediaBuffer);
@@ -1127,7 +1141,7 @@ async function startCollector() {
         latestPairingError = null;
         whatsappConnected = true;
         reconnectAttempts = 0;
-        console.log(`DOMA WhatsApp bot is connected as +${sock?.user?.id?.split(':')[0] || '?'} (media: ${mediaBackend()}).`);
+        console.log(`DOMA WhatsApp bot is connected as +${sock?.user?.id?.split(':')[0] || '?'} (photos → ${mediaBackends().image}, videos → ${mediaBackends().video}).`);
         sock.sendPresenceUpdate('available').catch(() => {});
         startKeepAlive(sock);
         startListingQueuePolling();
@@ -1374,10 +1388,10 @@ if (port) {
       pairing_method: PAIRING_METHOD,
       reconnect_attempts: reconnectAttempts,
       groups_approved: targetGroups.size,
-      media_backend: mediaBackend(),
+      media_backends: mediaBackends(),
       ai_enabled: Boolean(process.env.GROQ_API_KEY),
       poll_interval_ms: currentPollIntervalMs,
-      max_media_bytes: MAX_MEDIA_BYTES,
+      max_media_bytes: { image: maxMediaBytes('image'), video: maxMediaBytes('video') },
       queue: {
         media_intake: mediaIntakeQueue.snapshot,
         listing_staging: listingStagingQueue.snapshot,

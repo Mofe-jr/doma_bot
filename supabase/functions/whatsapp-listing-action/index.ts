@@ -471,6 +471,16 @@ function allowedMediaUrl(input: unknown) {
   }
 }
 
+// Media from anywhere else is dropped. Say so, because a bot uploading videos
+// to a Cloudinary account not named here would otherwise lose them silently.
+function reportDroppedMedia(offered: number, kept: number) {
+  const dropped = Math.max(0, offered - kept);
+  if (dropped) {
+    console.warn(`Dropped ${dropped} media link(s) not from DOMA's storage or an allowed Cloudinary account. Set the CLOUDINARY_CLOUD_NAME secret to the bot's Cloudinary cloud name.`);
+  }
+  return dropped;
+}
+
 function minRent() {
   return Math.max(1, finiteNumber(Deno.env.get("WHATSAPP_MIN_RENT")) ?? MIN_RENT);
 }
@@ -577,12 +587,16 @@ async function queueEnqueue(admin: Admin, body: Row) {
     .from("whatsapp_ingestion_jobs").select("id,state").eq("dedupe_key", dedupeKey).maybeSingle();
   if (existingError) throw new Error("Could not check the queue.");
 
+  const payload = queuePayload(body.payload);
+  const offered = Array.isArray(body.payload?.media) ? Math.min(body.payload.media.length, 30) : 0;
+  const mediaDropped = reportDroppedMedia(offered, payload.media.length);
+
   const write = {
     group_jid: groupJid,
     sender_jid: senderJid,
     sender_phone: cleanPhone(senderJid, body.sender_phone),
     message_ids: messageIds,
-    payload: queuePayload(body.payload),
+    payload,
     state: "queued",
     available_at: new Date().toISOString(),
     lease_until: null,
@@ -591,15 +605,15 @@ async function queueEnqueue(admin: Admin, body: Row) {
     last_error: null,
   };
   if (existing) {
-    if (existing.state === "completed") return json({ queued: false, duplicate: true, job_id: existing.id });
+    if (existing.state === "completed") return json({ queued: false, duplicate: true, job_id: existing.id, media_dropped: mediaDropped });
     // A later description or rent for the same photos re-queues the same job.
     const { data, error } = await admin.from("whatsapp_ingestion_jobs").update(write).eq("id", existing.id).select("id,state").single();
     if (error || !data) throw new Error(error?.message || "Could not refresh the queued post.");
-    return json({ queued: true, updated: true, job_id: data.id });
+    return json({ queued: true, updated: true, job_id: data.id, media_dropped: mediaDropped });
   }
   const { data, error } = await admin.from("whatsapp_ingestion_jobs").insert({ ...write, dedupe_key: dedupeKey }).select("id,state").single();
   if (error || !data) throw new Error(error?.message || "Could not queue the post.");
-  return json({ queued: true, job_id: data.id });
+  return json({ queued: true, job_id: data.id, media_dropped: mediaDropped });
 }
 
 async function queueClaim(admin: Admin, body: Row) {
@@ -761,7 +775,8 @@ async function ingest(admin: Admin, body: Row) {
 
   const senderPhone = cleanPhone(senderJid, body.sender_phone);
   const agentId = await verifiedAgentFor(admin, senderPhone);
-  const media = (Array.isArray(body.media) ? body.media : [])
+  const offeredMedia = Array.isArray(body.media) ? body.media : [];
+  const media = offeredMedia
     .map((item: Row) => ({ url: allowedMediaUrl(item?.url), type: value(item?.type, 10) === "video" ? "video" : "image" }))
     .filter((item: Row) => item.url);
 
@@ -805,6 +820,7 @@ async function ingest(admin: Admin, body: Row) {
     created: true,
     listing_id: listing.id,
     agent_verified: Boolean(agentId),
+    media_dropped: reportDroppedMedia(offeredMedia.length, media.length),
     listing: {
       title: listing.title,
       price: listing.price,

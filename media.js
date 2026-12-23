@@ -1,23 +1,56 @@
 // Saves WhatsApp photos and videos before a listing job is queued, so retries
 // never depend on WhatsApp's short-lived download links.
 //
-// With CLOUDINARY_* set, media goes to Cloudinary (signed upload from this
-// private worker, as in BUYSELL's Bot 2) and video frames come from Cloudinary
-// transformations. Without it, media goes to DOMA's own Supabase Storage bucket
-// "whatsapp-media" through the Edge Function, and a video's WhatsApp preview
-// image stands in for its frames.
+// Videos go to Cloudinary (signed upload from this private worker, as in
+// BUYSELL's Bot 2): it streams them to buyers and gives Vision real frames
+// from the start, middle and end of each video. Photos go to DOMA's own
+// Supabase Storage bucket "whatsapp-media" through the Edge Function, unless
+// CLOUDINARY_IMAGES=true sends them to Cloudinary too. Without Cloudinary
+// settings everything goes to Supabase, where a video's small WhatsApp
+// preview image stands in for its frames.
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import 'dotenv/config';
 
-export function mediaBackend() {
-  const configured = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
+export function cloudinaryConfigured() {
+  return ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
     .every(name => String(process.env[name] || '').trim());
-  return configured ? 'cloudinary' : 'supabase';
 }
 
-export function maxMediaBytes() {
-  return Math.max(500_000, Number(process.env.MAX_MEDIA_BYTES || 2_097_152));
+/** "cloudinary" or "supabase": where a photo ("image") or video is stored. */
+export function mediaBackend(kind = 'image') {
+  if (!cloudinaryConfigured()) return 'supabase';
+  if (kind === 'video') return 'cloudinary';
+  return String(process.env.CLOUDINARY_IMAGES || '').trim().toLowerCase() === 'true' ? 'cloudinary' : 'supabase';
+}
+
+export function mediaBackends() {
+  return { image: mediaBackend('image'), video: mediaBackend('video') };
+}
+
+/**
+ * Largest file the bot downloads. Photos: MAX_MEDIA_BYTES (2MB; they are
+ * compressed anyway). Videos going to Cloudinary: MAX_VIDEO_BYTES (16MB, enough
+ * for most WhatsApp property tours). Videos going to Supabase pass through the
+ * Edge Function as base64, so they keep the photo limit.
+ */
+export function maxMediaBytes(kind = 'image') {
+  const photoLimit = Math.max(500_000, Number(process.env.MAX_MEDIA_BYTES || 2_097_152));
+  if (kind !== 'video' || mediaBackend('video') !== 'cloudinary') return photoLimit;
+  return Math.max(photoLimit, Math.min(100_000_000, Number(process.env.MAX_VIDEO_BYTES || 16_777_216)));
+}
+
+/**
+ * The media saved on a listing ({ url, type } each). When a property has only
+ * videos, the first video's opening frame is added as its photo, so the
+ * listing card shows the property instead of a stock picture.
+ */
+export function withPosterFrame(media) {
+  const list = (Array.isArray(media) ? media : []).filter(item => item?.url);
+  const saved = list.map(item => ({ url: item.url, type: item.type === 'video' ? 'video' : 'image' }));
+  if (saved.some(item => item.type === 'image')) return saved;
+  const frame = list.find(item => item.type === 'video' && Array.isArray(item.vision_urls) && item.vision_urls[0])?.vision_urls[0];
+  return frame ? [{ url: frame, type: 'image' }, ...saved] : saved;
 }
 
 /** Resizes to at most 1280px and re-encodes as progressive JPEG (~90% smaller). */
@@ -127,8 +160,9 @@ async function uploadToSupabase(api, { buffer, kind, mimeType, sourceId, index, 
 /** Saves one photo or video and returns { url, type, vision_urls }. */
 export async function uploadWhatsAppMedia(api, item) {
   if (!Buffer.isBuffer(item?.buffer) || !item.buffer.length) throw new Error('WhatsApp media was empty.');
-  if (item.buffer.length > maxMediaBytes()) {
-    throw new Error(`WhatsApp media exceeds the ${Math.floor(maxMediaBytes() / 1024 / 1024)}MB limit.`);
+  const limit = maxMediaBytes(item.kind);
+  if (item.buffer.length > limit) {
+    throw new Error(`WhatsApp ${item.kind === 'video' ? 'video' : 'photo'} exceeds the ${Math.floor(limit / 1024 / 1024)}MB limit.`);
   }
-  return mediaBackend() === 'cloudinary' ? uploadToCloudinary(item) : uploadToSupabase(api, item);
+  return mediaBackend(item.kind) === 'cloudinary' ? uploadToCloudinary(item) : uploadToSupabase(api, item);
 }
