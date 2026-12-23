@@ -50,7 +50,11 @@ update public.profiles set role = 'admin' where email = 'YOUR-ADMIN-EMAIL';
 
 ### 2. Edge Function
 
-With the [Supabase CLI](https://supabase.com/docs/guides/cli), from this repository's root:
+The function is one file, `supabase/functions/whatsapp-listing-action/index.ts`. Deploy it either way:
+
+**Supabase dashboard:** Edge Functions → **Deploy a new function → Via Editor**, name it exactly `whatsapp-listing-action`, paste the whole of `index.ts`, and deploy. Then open the function's settings and switch off **Enforce JWT Verification**. Add the secrets below under Edge Functions → **Secrets**.
+
+**Supabase CLI**, from this repository's root:
 
 ```bash
 supabase functions deploy whatsapp-listing-action --no-verify-jwt --project-ref woodsdwveicynllmxbnn

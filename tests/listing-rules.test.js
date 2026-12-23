@@ -1,7 +1,15 @@
-// Run with: npm test (from the repository root)
+// The Edge Function is one file (supabase/functions/whatsapp-listing-action/index.ts)
+// so it can be pasted into the Supabase dashboard. Its listing rules are plain
+// JavaScript between "BEGIN LISTING RULES" and "END LISTING RULES"; this test
+// runs exactly those lines under Node.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import {
+
+const functionSource = readFileSync(new URL('../supabase/functions/whatsapp-listing-action/index.ts', import.meta.url), 'utf8');
+const block = functionSource.match(/\/\/ BEGIN LISTING RULES\r?\n([\s\S]*?)\/\/ END LISTING RULES/);
+if (!block) throw new Error('index.ts lost its BEGIN/END LISTING RULES markers.');
+const {
   buildListingRow,
   cleanListingText,
   coordinatesFor,
@@ -11,7 +19,12 @@ import {
   normalizePeriod,
   normalizeType,
   resolveLocation,
-} from './listing-rules.js';
+} = await import(`data:text/javascript;base64,${Buffer.from(block[1]).toString('base64')}`);
+
+test('the Edge Function is a single file with no local imports (dashboard deploys upload only index.ts)', () => {
+  const imports = [...functionSource.matchAll(/^\s*import\s[^;]*?from\s+["']([^"']+)["']/gm)].map(match => match[1]);
+  assert.deepEqual(imports.filter(path => path.startsWith('.')), []);
+});
 
 const still = () => 0.5; // no jitter
 
