@@ -38,6 +38,9 @@ import { authStoreMode, openAuthState } from './auth-store.js';
 import { SellerPhones, phoneFromJid, usablePhone } from './seller-phone.js';
 import { pairPasswordMatches, qrSvg } from './pair-page.js';
 import { acknowledgeStatusUpdates } from './status-acks.js';
+import { checkConfiguration, reportConfiguration } from './config-check.js';
+
+if (!reportConfiguration(checkConfiguration())) process.exit(1);
 
 const api = new DomaListingsApi();
 // Real numbers of agents WhatsApp names only by a private ID (see seller-phone.js).

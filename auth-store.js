@@ -13,8 +13,12 @@ export function authKeyName(type, id) {
   return `${type}-${id}`.replace(/\//g, '__').replace(/:/g, '-');
 }
 
-export function authStoreMode() {
-  return String(process.env.WHATSAPP_AUTH_STORE || 'file').trim().toLowerCase() === 'supabase' ? 'supabase' : 'file';
+// "supabase" or "file". Unset, it is "supabase" on Render (whose disk is wiped
+// on every deploy, which would unlink the bot) and "file" elsewhere.
+export function authStoreMode(env = process.env) {
+  const chosen = String(env.WHATSAPP_AUTH_STORE || '').trim().toLowerCase();
+  if (chosen === 'supabase' || chosen === 'file') return chosen;
+  return String(env.RENDER || '').trim() ? 'supabase' : 'file';
 }
 
 export function authSessionId() {

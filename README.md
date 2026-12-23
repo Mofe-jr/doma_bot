@@ -70,19 +70,22 @@ Generate the secret with `node -e "console.log(require('crypto').randomBytes(32)
 
 ### 3. The bot on Render
 
-Create a **Web Service** from this repository using `render.yaml` (Blueprint), or by hand with build command `npm ci` and start command `npm start`. Set:
+Create a **Web Service** from this repository. Either runtime works: Render picks **Docker** because of the `Dockerfile`, or choose **Node** with build command `npm ci` and start command `npm start`. Plan: Free.
+
+Then open the service's **Environment** and add:
 
 | Setting | Value |
 |---|---|
-| `SUPABASE_ANON_KEY` | The anon key from `config.js` |
-| `WHATSAPP_INGEST_SECRET` | The same secret as the Edge Function |
-| `GROQ_API_KEY` | From [console.groq.com/keys](https://console.groq.com/keys) |
-| `PUBLIC_SITE_URL` | The public DOMA site address |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | From Cloudinary → Settings → API Keys. Videos go there |
+| `WHATSAPP_INGEST_SECRET` | The same secret as the Edge Function (required) |
+| `WHATSAPP_AUTH_ENCRYPTION_KEY` | 32 random bytes as 64 hex characters (required). Keep it: changing it unlinks the bot |
 | `PAIR_PAGE_PASSWORD` | A password for the `/pair` page |
-| `WHATSAPP_AUTH_ENCRYPTION_KEY` | 32 random bytes as hex (same command as above). Keep it: changing it unlinks the bot |
+| `PUBLIC_SITE_URL` | The DOMA website address, for the links agents get |
+| `GROQ_API_KEY` | From [console.groq.com/keys](https://console.groq.com/keys), to read photo-only posts |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | From Cloudinary → Settings → API Keys. Videos go there |
 
-`WHATSAPP_PHONE_NUMBER` is already set to the bot's number, **2348109570694** (0810 957 0694), and `WHATSAPP_AUTH_STORE=supabase` keeps the WhatsApp session through Render restarts. Add the service URL to UptimeRobot (every 5 minutes) so the free plan stays awake.
+Everything else has a default: DOMA's Supabase address and public key, the bot number **2348109570694** (0810 957 0694), phone-code linking, and, on Render, keeping the WhatsApp session in Supabase so deploys don't unlink the bot. If a required setting is missing, the log says exactly which ones under `DOMA bot cannot start`.
+
+Creating the service from `render.yaml` (**New → Blueprint**) fills in the same defaults and asks for the rest. Add the service URL to UptimeRobot (every 5 minutes) so the free plan stays awake.
 
 ### 4. Link WhatsApp (phone-number code)
 

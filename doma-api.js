@@ -1,7 +1,12 @@
 import 'dotenv/config';
 
-function required(name) {
-  const value = String(process.env[name] || '').trim();
+// DOMA's Supabase project and its public anon key, the same values the
+// website's config.js publishes. SUPABASE_URL / SUPABASE_ANON_KEY override them.
+export const DOMA_SUPABASE_URL = 'https://woodsdwveicynllmxbnn.supabase.co';
+export const DOMA_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indvb2RzZHd2ZWljeW5sbG14Ym5uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMzk5MDYsImV4cCI6MjA5MDcxNTkwNn0.PEfmjh_OXd82l0a6R3uP8Wx-loZISLHQ0SWbuZZvfMg';
+
+function setting(name, fallback = '') {
+  const value = String(process.env[name] || '').trim() || fallback;
   if (!value) throw new Error(`${name} is not configured.`);
   return value;
 }
@@ -13,10 +18,10 @@ function required(name) {
  */
 export class DomaListingsApi {
   constructor() {
-    const url = required('SUPABASE_URL').replace(/\/+$/, '');
+    const url = setting('SUPABASE_URL', DOMA_SUPABASE_URL).replace(/\/+$/, '');
     this.endpoint = `${url}/functions/v1/whatsapp-listing-action`;
-    this.anonKey = required('SUPABASE_ANON_KEY');
-    this.ingestSecret = required('WHATSAPP_INGEST_SECRET');
+    this.anonKey = setting('SUPABASE_ANON_KEY', DOMA_SUPABASE_ANON_KEY);
+    this.ingestSecret = setting('WHATSAPP_INGEST_SECRET');
   }
 
   async request(body) {

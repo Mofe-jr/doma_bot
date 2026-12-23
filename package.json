@@ -9,7 +9,7 @@
   "scripts": {
     "postinstall": "node scripts/patch-baileys-message-ack.js",
     "start": "node collector.js",
-    "check": "node --check collector.js && node --check parser.js && node --check notifier.js && node --check media.js && node --check doma-api.js && node --check queue.js && node --check auth-store.js && node --check upload-session.js && node --check seller-phone.js && node --check pair-qr.js && node --check pair-code.js && node --check pair-page.js && node --check status-acks.js && node --check list-groups.js",
+    "check": "node --check collector.js && node --check parser.js && node --check notifier.js && node --check media.js && node --check doma-api.js && node --check queue.js && node --check auth-store.js && node --check upload-session.js && node --check seller-phone.js && node --check pair-qr.js && node --check pair-code.js && node --check pair-page.js && node --check status-acks.js && node --check list-groups.js && node --check config-check.js",
     "test": "node --test \"tests/*.test.js\"",
     "pair-code": "node pair-code.js",
     "pair-qr": "node pair-qr.js",
