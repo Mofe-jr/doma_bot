@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: doma-whatsapp-bot
+    runtime: node
+    plan: free
+    # npm ci keeps Baileys at the locked 6.7.24, the release the postinstall patch matches.
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: SUPABASE_URL
+        value: https://woodsdwveicynllmxbnn.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: WHATSAPP_INGEST_SECRET
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # The bot's WhatsApp number (0810 957 0694). Link codes are issued for it.
+      - key: WHATSAPP_PHONE_NUMBER
+        value: "2348109570694"
+      # "code": type a link code on the bot's phone (shown on /pair and in the logs).
+      # "qr": scan a QR code on /pair instead, if WhatsApp refuses the codes.
+      - key: WHATSAPP_PAIRING_METHOD
+        value: code
+      - key: PAIR_PAGE_PASSWORD
+        sync: false
+      # Render's free disk is wiped on every deploy; keep the session in Supabase.
+      - key: WHATSAPP_AUTH_STORE
+        value: supabase
+      - key: WHATSAPP_AUTH_SESSION_ID
+        value: doma
+      - key: WHATSAPP_AUTH_ENCRYPTION_KEY
+        sync: false
+      - key: WHATSAPP_NOTIFY_AGENTS
+        value: "true"
+      - key: MAX_MEDIA_BYTES
+        value: "2097152"
+      - key: MAX_AUDIO_TRANSCRIBE_BYTES
+        value: "2097152"
+      - key: WHATSAPP_TRANSCRIBE_VIDEO_AUDIO
+        value: "true"
+      - key: WHATSAPP_QUEUE_POLL_MS
+        value: "4000"
+      - key: WHATSAPP_IDLE_POLL_MS
+        value: "60000"
+      - key: WHATSAPP_GROUP_REFRESH_MS
+        value: "120000"
+      - key: WHATSAPP_PRICE_FOLLOWUP_WINDOW_MS
+        value: "600000"
