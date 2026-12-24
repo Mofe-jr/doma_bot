@@ -368,6 +368,24 @@ export function detectFeatures(text) {
 
 const NOT_A_PLACE = /^(?:affordable|good|very|cheap|nice|the|a|an|our|my|your|this|that|clean|spacious|lovely|decent|neat|prime|serene|self|room|mini|all|call|contact|whatsapp|dm|front|back|last|first|price|rent|once|no|one|two|three|new|brand|standard|tastefully|well)$/i;
 
+// "5 mins walk to back gate", "10 minutes drive from the junction", "2 mins to
+// school", "walking distance to campus": how far a place is, not where it is.
+// The duration must lead to a travel word, so "24 hours light" is not one.
+const TRAVEL_TIME = /\b(?:\d{1,3}(?:\s*-\s*\d{1,3})?|a|one|two|three|four|five|ten|fifteen|twenty)\s*(?:mins?|minutes?|hrs?|hours?)\.?\s+(?:(?:walk(?:ing)?|drive|driving|ride|bike|okada|keke|trek(?:king)?)\b|(?:to|from|away|of)\b)|\b(?:walking|trekking)\s+distance\b|\bstone'?s?\s+throw\b/i;
+
+/**
+ * Splits travel times out of a place: "Edo Street, 5 mins walk to back gate"
+ * → { rest: "Edo Street", distance: "5 mins walk to back gate" }. Parts are
+ * separated by commas, semicolons, brackets or " - ".
+ */
+export function splitTravelTime(text) {
+  const parts = String(text || '').split(/\s*(?:[,;|()]|\s-\s)\s*/).map(part => part.trim()).filter(Boolean);
+  return {
+    rest: parts.filter(part => !TRAVEL_TIME.test(part)).join(', '),
+    distance: parts.filter(part => TRAVEL_TIME.test(part)).join(', '),
+  };
+}
+
 /** A labelled location: "Location: Ugbowo", "📍 Ekosodin", "Address: 12 Ekenwan Rd". */
 export function detectArea(text) {
   const source = String(text || '');
@@ -418,7 +436,8 @@ export function parseTextLocally(text) {
   const priced = pickRentPrice(clean);
   const unit = detectUnit(clean);
   const campus = detectCampus(clean);
-  const area = detectArea(clean);
+  const areaParts = splitTravelTime(detectArea(clean));
+  const area = areaParts.rest || null;
   const type = detectType(clean);
   const firstLine = stripPriceFromText(clean.split(/\r?\n/).find(line => /[a-z]{3,}/i.test(line)) || '')
     .replace(/(?:\+?234|0)[789][01]\d{8}/g, '')
@@ -442,7 +461,7 @@ export function parseTextLocally(text) {
       area,
       address: null,
       campus,
-      campus_distance: (clean.match(/\b(\d{1,2}\s*(?:mins?|minutes?)\s*(?:walk|drive|ride|bike)?[^\n,.;]{0,30})/i) || [])[1]?.trim().slice(0, 60) || null,
+      campus_distance: ((clean.match(/\b(\d{1,2}\s*(?:mins?|minutes?)\s*(?:walk|drive|ride|bike)?[^\n,.;]{0,30})/i) || [])[1]?.trim() || areaParts.distance || '').slice(0, 60) || null,
       image_index: 0,
     }],
   };
@@ -480,9 +499,9 @@ Return exactly one JSON object:
   * features: key amenities, at most 60 characters, e.g. "Borehole, prepaid meter, POP ceiling", or null
   * state: Nigerian state, or null
   * area: neighbourhood and town, e.g. "Ugbowo, Benin City", or null
-  * address: street or landmark, or null
+  * address: street or landmark only, or null. Never a travel time such as "5 mins walk to back gate": that goes in campus_distance
   * campus: as in rule 5, or null
-  * campus_distance: e.g. "5 mins walk to main gate", or null
+  * campus_distance: how far it is from a campus, school gate, junction or landmark, e.g. "5 mins walk to main gate", or null
   * image_index: 0-based index of the visual input showing this property, 0 if all show it
 Output only JSON.
 `;
@@ -517,6 +536,8 @@ export function normalizeParsedResult(parsed, { mediaIndexMap = [], sourceText =
     const title = shortText(row.title, 100) || shortText(row.unit, 60) || 'Property to let';
     const inputIndex = Number.isInteger(row.image_index) && row.image_index >= 0 ? row.image_index : idx;
     const period = PERIODS.has(row.period) ? row.period : (fallbackPeriod && PERIODS.has(fallbackPeriod) ? fallbackPeriod : 'year');
+    const areaParts = splitTravelTime(shortText(row.area, 80));
+    const addressParts = splitTravelTime(shortText(row.address, 200));
     return {
       title,
       type: TYPES.has(row.type) ? row.type : detectType(`${title} ${row.unit || ''} ${row.campus || ''}`),
@@ -526,10 +547,10 @@ export function normalizeParsedResult(parsed, { mediaIndexMap = [], sourceText =
       unit: shortText(row.unit, 60),
       features: shortText(row.features, 60),
       state: shortText(row.state, 40),
-      area: shortText(row.area, 80),
-      address: shortText(row.address, 200),
+      area: areaParts.rest || null,
+      address: addressParts.rest || null,
       campus: shortText(row.campus, 40),
-      campus_distance: shortText(row.campus_distance, 60),
+      campus_distance: (shortText(row.campus_distance, 60) || addressParts.distance || areaParts.distance || '').slice(0, 60) || null,
       image_index: mediaIndexMap[inputIndex] ?? mediaIndexMap[idx] ?? inputIndex,
     };
   });

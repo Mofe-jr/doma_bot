@@ -15,6 +15,7 @@ import {
   parseNairaAmount,
   parseTextLocally,
   pickRentPrice,
+  splitTravelTime,
   stripPriceFromText,
 } from '../parser.js';
 import { KeyedTaskQueue } from '../queue.js';
@@ -158,4 +159,38 @@ test('keyed queue keeps one agent in order while another runs', async () => {
   assert.ok(seen.indexOf('a1') < seen.indexOf('a2'));
   assert.ok(seen.indexOf('b1') < seen.indexOf('a1'), 'agent b did not wait for agent a');
   assert.equal(queue.snapshot.pending, 0);
+});
+
+test('travel times are split out of places', () => {
+  assert.deepEqual(splitTravelTime('Edo Street, 5 mins walk to back gate'), { rest: 'Edo Street', distance: '5 mins walk to back gate' });
+  assert.deepEqual(splitTravelTime('5 minutes walk to back gate'), { rest: '', distance: '5 minutes walk to back gate' });
+  assert.deepEqual(splitTravelTime('Off Ugbowo Road (2 mins to UNIBEN main gate)'), { rest: 'Off Ugbowo Road', distance: '2 mins to UNIBEN main gate' });
+  assert.deepEqual(splitTravelTime('Ekosodin - 10 minutes away from school'), { rest: 'Ekosodin', distance: '10 minutes away from school' });
+  assert.deepEqual(splitTravelTime('Walking distance to campus; BDPA'), { rest: 'BDPA', distance: 'Walking distance to campus' });
+  assert.deepEqual(splitTravelTime('Estate with 24 hours light, GRA'), { rest: 'Estate with 24 hours light, GRA', distance: '' }, '"24 hours light" is not a travel time');
+  assert.deepEqual(splitTravelTime(null), { rest: '', distance: '' });
+});
+
+test('a walking time the AI put in the address goes to the distance (the Edo Street listing)', () => {
+  const [item] = normalizeParsedResult({
+    kind: 'rent',
+    items: [{ title: 'Sharp tiled single room near Edo Street back gate', type: 'student', price: 240000, area: 'Edo Street', address: '5 minutes walk to back gate', campus_distance: null }],
+  }).items;
+  assert.equal(item.address, null);
+  assert.equal(item.area, 'Edo Street');
+  assert.equal(item.campus_distance, '5 minutes walk to back gate');
+
+  const [kept] = normalizeParsedResult({
+    kind: 'rent',
+    items: [{ title: 'Self con', price: 200000, area: 'Ugbowo, 3 mins to school', address: 'Off Lagos Road', campus_distance: '2 mins walk to main gate' }],
+  }).items;
+  assert.equal(kept.campus_distance, '2 mins walk to main gate', 'a distance the AI gave is kept');
+  assert.equal(kept.area, 'Ugbowo');
+  assert.equal(kept.address, 'Off Lagos Road');
+});
+
+test('the built-in rules keep walking times out of the area too', () => {
+  const [item] = parseTextLocally('Single room available\nLocation: Edo Street, 5 mins walk to back gate\nRent 240k yearly').items;
+  assert.equal(item.area, 'Edo Street');
+  assert.match(item.campus_distance, /^5 mins walk to back gate/);
 });
