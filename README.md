@@ -83,14 +83,14 @@ Then open the service's **Environment** and add:
 | `GROQ_API_KEY` | From [console.groq.com/keys](https://console.groq.com/keys), to read photo-only posts |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | From Cloudinary → Settings → API Keys. Videos go there |
 
-Everything else has a default: DOMA's Supabase address and public key, the bot number **2348109570694** (0810 957 0694), phone-code linking, and, on Render, keeping the WhatsApp session in Supabase so deploys don't unlink the bot. If a required setting is missing, the log says exactly which ones under `DOMA bot cannot start`.
+Everything else has a default: DOMA's Supabase address and public key, the bot number **2348080302256** (0808 030 2256), phone-code linking, and, on Render, keeping the WhatsApp session in Supabase so deploys don't unlink the bot. If a required setting is missing, the log says exactly which ones under `DOMA bot cannot start`.
 
 Creating the service from `render.yaml` (**New → Blueprint**) fills in the same defaults and asks for the rest. Add the service URL to UptimeRobot (every 5 minutes) so the free plan stays awake.
 
 ### 4. Link WhatsApp (phone-number code)
 
 1. Open `https://<your-service>.onrender.com/pair` and sign in with `PAIR_PAGE_PASSWORD` (any user name). The page (and the Render logs) shows an 8-character code.
-2. On the phone with WhatsApp for **0810 957 0694**: **Settings → Linked devices → Link a device → Link with phone number instead**, and type the code within 60 seconds.
+2. On the phone with WhatsApp for **0808 030 2256**: **Settings → Linked devices → Link a device → Link with phone number instead**, and type the code within 60 seconds.
 3. The page changes to *"DOMA bot is connected ✓"*.
 
 **Get a new code** asks for a fresh code when one expires. **Start linking again with fresh keys** is the last resort after several refused codes. Neither touches a linked session.
@@ -108,7 +108,7 @@ Suspend the Render service while doing this: two copies on one session unlink ea
 
 ### 5. Groups
 
-Add 0810 957 0694 to your property groups. Within a minute they appear in **admin.html → WhatsApp → WhatsApp groups**, switched off. Switch on the ones to import from, and give each a default state and area (e.g. *Edo* / *Ugbowo, Benin City*) so posts that only say "Ekosodin" land in the right place. Only switched-on groups are read; others are ignored without downloading anything.
+Add 0808 030 2256 to your property groups. Within a minute they appear in **admin.html → WhatsApp → WhatsApp groups**, switched off. Switch on the ones to import from, and give each a default state and area (e.g. *Edo* / *Ugbowo, Benin City*) so posts that only say "Ekosodin" land in the right place. Only switched-on groups are read; others are ignored without downloading anything.
 
 ## Photos and videos
 

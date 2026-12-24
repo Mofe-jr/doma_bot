@@ -28,9 +28,9 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
-      # The bot's WhatsApp number (0810 957 0694). Link codes are issued for it.
+      # The bot's WhatsApp number (0808 030 2256). Link codes are issued for it.
       - key: WHATSAPP_PHONE_NUMBER
-        value: "2348109570694"
+        value: "2348080302256"
       # "code": type a link code on the bot's phone (shown on /pair and in the logs).
       # "qr": scan a QR code on /pair instead, if WhatsApp refuses the codes.
       - key: WHATSAPP_PAIRING_METHOD

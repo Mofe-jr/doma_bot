@@ -19,7 +19,7 @@ import 'dotenv/config';
 import { normalizeWhatsAppPhoneNumber } from './parser.js';
 
 const sessionDir = process.env.SESSION_DIR || './wa_doma_session';
-const botPhone = normalizeWhatsAppPhoneNumber(process.env.WHATSAPP_PHONE_NUMBER) || '2348109570694';
+const botPhone = normalizeWhatsAppPhoneNumber(process.env.WHATSAPP_PHONE_NUMBER) || '2348080302256';
 
 // An earlier, unfinished attempt is set aside (not deleted) so the code uses fresh keys.
 function setAsideUnlinkedSession() {

@@ -65,10 +65,10 @@ let currentPollIntervalMs = idlePollMs;
 
 const priceFollowUpWindowMs = Math.max(60_000, Number(process.env.WHATSAPP_PRICE_FOLLOWUP_WINDOW_MS || 10 * 60_000));
 const queueWorkerId = `doma-${randomBytes(10).toString('hex')}`;
-// The bot's own WhatsApp number: DOMA's bot line, 0810 957 0694, unless
+// The bot's own WhatsApp number: DOMA's bot line, 0808 030 2256, unless
 // WHATSAPP_PHONE_NUMBER names another. Link codes are issued for this number,
 // and any other account that links is unlinked straight away.
-const DEFAULT_BOT_PHONE = '2348109570694';
+const DEFAULT_BOT_PHONE = '2348080302256';
 const botPhone = normalizeWhatsAppPhoneNumber(process.env.WHATSAPP_PHONE_NUMBER) || DEFAULT_BOT_PHONE;
 const expectedPhone = botPhone;
 const PAIRING_METHOD = String(process.env.WHATSAPP_PAIRING_METHOD || 'code').trim().toLowerCase() === 'qr' ? 'qr' : 'code';
