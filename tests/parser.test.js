@@ -17,6 +17,7 @@ import {
   pickRentPrice,
   splitTravelTime,
   stripPriceFromText,
+  videoHasListingDetails,
 } from '../parser.js';
 import { KeyedTaskQueue } from '../queue.js';
 
@@ -193,4 +194,15 @@ test('the built-in rules keep walking times out of the area too', () => {
   const [item] = parseTextLocally('Single room available\nLocation: Edo Street, 5 mins walk to back gate\nRent 240k yearly').items;
   assert.equal(item.area, 'Edo Street');
   assert.match(item.campus_distance, /^5 mins walk to back gate/);
+});
+
+test('a video is only saved when its caption or audio is about a property', () => {
+  assert.equal(videoHasListingDetails('Self contain at Ekosodin, 250k per year. Call 08031234567'), true);
+  assert.equal(videoHasListingDetails('', 'This is a two bedroom flat in Ugbowo, the rent is six hundred thousand'), true, 'spoken tour');
+  assert.equal(videoHasListingDetails('3 bedroom flat'), true, 'short caption');
+  assert.equal(videoHasListingDetails('', ''), false, 'no caption, no speech');
+  assert.equal(videoHasListingDetails('lol 😂😂'), false);
+  assert.equal(videoHasListingDetails('Watch till the end'), false);
+  assert.equal(videoHasListingDetails('Good morning'), false);
+  assert.equal(videoHasListingDetails('', 'music only, nothing said'), false);
 });

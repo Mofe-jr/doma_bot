@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { maxMediaBytes, mediaBackend, mediaBackends, uploadWhatsAppMedia, withPosterFrame } from '../media.js';
+import { createHash } from 'node:crypto';
+import { cloudinaryAsset, deleteCloudinaryMedia, maxMediaBytes, mediaBackend, mediaBackends, uploadWhatsAppMedia, withPosterFrame } from '../media.js';
 
 const CLOUDINARY = { CLOUDINARY_CLOUD_NAME: 'domacloud', CLOUDINARY_API_KEY: '123', CLOUDINARY_API_SECRET: 'shh' };
 const MEDIA_ENV = [...Object.keys(CLOUDINARY), 'CLOUDINARY_IMAGES', 'MAX_MEDIA_BYTES', 'MAX_VIDEO_BYTES'];
@@ -93,4 +94,49 @@ test('uploads: a video goes to Cloudinary with frame links, a photo to the DOMA 
   } finally {
     globalThis.fetch = realFetch;
   }
+}));
+
+test('cloudinaryAsset only recognises this bot\'s own uploads', () => withEnv(CLOUDINARY, () => {
+  const own = 'https://res.cloudinary.com/domacloud/video/upload/v1735400000/doma/whatsapp/2026-12/0123456789abcdef01234567_0.mp4';
+  assert.deepEqual(cloudinaryAsset(own), { publicId: 'doma/whatsapp/2026-12/0123456789abcdef01234567_0', resourceType: 'video' });
+  assert.deepEqual(cloudinaryAsset(own.replace('/v1735400000', '')), { publicId: 'doma/whatsapp/2026-12/0123456789abcdef01234567_0', resourceType: 'video' });
+  assert.equal(cloudinaryAsset(own.replace('/domacloud/', '/someoneelse/')), null, 'another account');
+  assert.equal(cloudinaryAsset(own.replace('doma/whatsapp', 'site/agents')), null, 'another folder');
+  assert.equal(cloudinaryAsset(own.replace('/upload/', '/upload/so_2,w_1280,f_jpg/')), null, 'a frame, not the file');
+  assert.equal(cloudinaryAsset('https://woodsdwveicynllmxbnn.supabase.co/storage/v1/object/public/whatsapp-media/a.jpg'), null);
+  assert.equal(cloudinaryAsset('not a url'), null);
+}));
+
+test('deleteCloudinaryMedia removes a rejected post\'s files, signed, and nothing else', () => withEnv(CLOUDINARY, async () => {
+  const calls = [];
+  const fakeFetch = async (url, { body }) => {
+    calls.push({ url, fields: Object.fromEntries(body.entries()) });
+    return { ok: true, json: async () => ({ result: calls.length === 1 ? 'ok' : 'not found' }) };
+  };
+  const video = 'https://res.cloudinary.com/domacloud/video/upload/v1/doma/whatsapp/2026-12/aaaaaaaaaaaaaaaaaaaaaaaa_0.mp4';
+  const photo = 'https://res.cloudinary.com/domacloud/image/upload/v1/doma/whatsapp/2026-12/aaaaaaaaaaaaaaaaaaaaaaaa_1.jpg';
+  const removed = await deleteCloudinaryMedia([
+    { url: video, type: 'video' },
+    { url: video, type: 'video' },
+    { url: photo, type: 'image' },
+    { url: 'https://res.cloudinary.com/domacloud/image/upload/v1/brand/logo.png', type: 'image' },
+    { url: 'https://woodsdwveicynllmxbnn.supabase.co/storage/v1/object/public/whatsapp-media/x.jpg', type: 'image' },
+  ], fakeFetch);
+  assert.equal(removed, 2, 'one video (listed twice) and one photo; already-gone counts as deleted');
+  assert.deepEqual(calls.map(c => c.url), [
+    'https://api.cloudinary.com/v1_1/domacloud/video/destroy',
+    'https://api.cloudinary.com/v1_1/domacloud/image/destroy',
+  ]);
+  const { fields } = calls[0];
+  assert.equal(fields.public_id, 'doma/whatsapp/2026-12/aaaaaaaaaaaaaaaaaaaaaaaa_0');
+  assert.equal(fields.invalidate, 'true');
+  assert.equal(fields.api_key, '123');
+  const expected = createHash('sha1').update(`invalidate=true&public_id=${fields.public_id}&timestamp=${fields.timestamp}shh`).digest('hex');
+  assert.equal(fields.signature, expected);
+}));
+
+test('deleteCloudinaryMedia does nothing without Cloudinary settings', () => withEnv({}, async () => {
+  let called = false;
+  assert.equal(await deleteCloudinaryMedia([{ url: 'https://res.cloudinary.com/domacloud/video/upload/doma/whatsapp/2026-12/a_0.mp4' }], async () => { called = true; }), 0);
+  assert.equal(called, false);
 }));

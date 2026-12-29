@@ -29,8 +29,9 @@ import {
   parseListing,
   stripPriceFromText,
   transcribeVideoAudio,
+  videoHasListingDetails,
 } from './parser.js';
-import { compressImageBuffer, maxMediaBytes, mediaBackends, uploadWhatsAppMedia, withPosterFrame } from './media.js';
+import { compressImageBuffer, deleteCloudinaryMedia, maxMediaBytes, mediaBackends, uploadWhatsAppMedia, withPosterFrame } from './media.js';
 import { DomaListingsApi } from './doma-api.js';
 import { commandFromText, sendAgentConfirmation, sendCatalogLink, sendCommandResult, sendHelp } from './notifier.js';
 import { KeyedTaskQueue } from './queue.js';
@@ -498,6 +499,12 @@ async function processListing(bundle, sock) {
   if (!parsed) throw new Error('The post could not be read yet (AI unavailable).');
   if (parsed.kind !== 'rent') {
     console.info(`[Skipped] ${bundle.senderJid}: ${parsed.kind} post, not a rental.`);
+    // Not a home to rent: nothing from this post stays on Cloudinary.
+    const removed = await deleteCloudinaryMedia(media).catch(error => {
+      console.warn('[Cloudinary cleanup]', error?.message || error);
+      return 0;
+    });
+    if (removed) console.info(`[Cloudinary cleanup] Deleted ${removed} file${removed === 1 ? '' : 's'} from a ${parsed.kind} post.`);
     return { state: 'completed', message: `Not a rental (${parsed.kind}).`, itemCount: 0 };
   }
 
@@ -608,9 +615,16 @@ async function stageBundleMedia(bundle) {
     if (item.kind === 'video') {
       // A written description makes the audio unnecessary; skip it to save bandwidth.
       const hasSufficientText = bundle.text && bundle.text.length > 20 && looksLikeListingPost(bundle.text, false);
+      let transcript = '';
       if (!hasSufficientText) {
-        const transcript = await transcribeVideoAudio({ buffer: item.buffer, mimeType: item.mimeType });
+        transcript = await transcribeVideoAudio({ buffer: item.buffer, mimeType: item.mimeType }) || '';
         if (transcript) transcripts.push(transcript);
+      }
+      // Cloudinary closes accounts that hold prohibited content: a video is only
+      // saved when its caption or its spoken words are about a property.
+      if (!videoHasListingDetails(bundle.text, transcript)) {
+        console.info(`[Media skip] Video ${index + 1} from ${bundle.senderJid} has no property details in its caption or audio, so it was not saved.`);
+        continue;
       }
     }
     const upload = await retryOperation(

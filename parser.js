@@ -425,6 +425,17 @@ export function looksLikeListingPost(text = '', hasMedia = false) {
   return PROPERTY_TERMS.test(source) || (hasPriceInText(source) && AVAILABLE_PATTERN.test(source));
 }
 
+/**
+ * Whether a video may be saved. Videos go to Cloudinary, which scans every
+ * file and closes accounts that hold prohibited content, so a video is only
+ * kept when its caption or its spoken audio is about a property. A clip with
+ * neither (a meme, an advert, anything people forward into the group) is
+ * never uploaded.
+ */
+export function videoHasListingDetails(text = '', transcript = '') {
+  return looksLikeListingPost([text, transcript].filter(Boolean).join('\n'), false);
+}
+
 /** Rule-based reading of a property post, used when the AI is unavailable. */
 export function parseTextLocally(text) {
   const clean = String(text || '').trim();

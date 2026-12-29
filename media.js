@@ -157,6 +157,69 @@ async function uploadToSupabase(api, { buffer, kind, mimeType, sourceId, index, 
   return { url: saved.url, type: resourceType, vision_urls: visionUrls };
 }
 
+/**
+ * The Cloudinary file behind a URL this bot uploaded ({ publicId, resourceType }),
+ * or null. Only files in this account's doma/whatsapp/ folder are recognised.
+ */
+export function cloudinaryAsset(url) {
+  const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  if (!cloudName || !url) return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.hostname !== 'res.cloudinary.com') return null;
+  const parts = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  // /<cloud>/<image|video>/upload/[v123/]doma/whatsapp/<month>/<name>.<ext>, no transformations
+  if (parts[0] !== cloudName || !['image', 'video'].includes(parts[1]) || parts[2] !== 'upload') return null;
+  const rest = parts.slice(3);
+  if (/^v\d+$/.test(rest[0] || '')) rest.shift();
+  if (rest[0] !== 'doma' || rest[1] !== 'whatsapp' || rest.length < 4) return null;
+  const publicId = rest.join('/').replace(/\.[a-z0-9]+$/i, '');
+  if (!/^doma\/whatsapp\/[\w-]+\/[\w-]+$/.test(publicId)) return null;
+  return { publicId, resourceType: parts[1] };
+}
+
+/**
+ * Deletes this bot's Cloudinary uploads for a post that did not become a
+ * listing, so nothing that is not a home stays in the account. Returns how
+ * many files are gone. Never touches anything outside doma/whatsapp/.
+ */
+export async function deleteCloudinaryMedia(media = [], fetchImpl = fetch) {
+  if (!cloudinaryConfigured()) return 0;
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET.trim();
+  const assets = new Map();
+  for (const item of Array.isArray(media) ? media : []) {
+    const asset = cloudinaryAsset(item?.url);
+    if (asset) assets.set(`${asset.resourceType}:${asset.publicId}`, asset);
+  }
+  let deleted = 0;
+  for (const { publicId, resourceType } of assets.values()) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = createHash('sha1')
+      .update(`invalidate=true&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+      .digest('hex');
+    const form = new FormData();
+    form.append('public_id', publicId);
+    form.append('invalidate', 'true');
+    form.append('timestamp', String(timestamp));
+    form.append('api_key', apiKey);
+    form.append('signature', signature);
+    const response = await fetchImpl(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/destroy`, {
+      method: 'POST',
+      body: form,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error?.message || `Cloudinary could not delete ${publicId}.`);
+    if (data.result === 'ok' || data.result === 'not found') deleted += 1;
+  }
+  return deleted;
+}
+
 /** Saves one photo or video and returns { url, type, vision_urls }. */
 export async function uploadWhatsAppMedia(api, item) {
   if (!Buffer.isBuffer(item?.buffer) || !item.buffer.length) throw new Error('WhatsApp media was empty.');
